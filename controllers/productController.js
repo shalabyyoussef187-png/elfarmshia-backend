@@ -100,8 +100,8 @@ exports.publishProduct = async (req, res) => {
 
     const product = await prisma.product.update({
       where: { id: req.params.id },
-      // النشر للمتجر معناه إنه متاح وظاهر كمان
-      data: { isAvailable: true, hidden: false }
+      // النشر بيلمس التوفر بس — الإخفاء والظهور ليهم إجرائهم لوحدهم
+      data: { isAvailable: true }
     });
 
     res.status(200).json({ success: true, message: 'Product published to store successfully', data: product });
@@ -308,8 +308,11 @@ exports.deleteProductImage = async (req, res) => {
 // ─────────────────────────────────────────
 exports.setProductHidden = async (req, res) => {
   try {
-    const raw = req.body?.hidden;
-    const hidden = raw === true || raw === 'true' || raw === '1' || raw === 1;
+    const hidden = req.body?.hidden;
+    // لازم boolean صريح — مفيش تفسير للقيمة الناقصة أو الغلط
+    if (typeof hidden !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'hidden must be a boolean (true or false)' });
+    }
 
     const existing = await prisma.product.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ success: false, message: 'Product not found' });
@@ -335,8 +338,12 @@ exports.setProductHidden = async (req, res) => {
 // ─────────────────────────────────────────
 exports.bulkSetHidden = async (req, res) => {
   try {
-    const raw = req.body?.hidden;
-    const hidden = raw === true || raw === 'true' || raw === '1' || raw === 1;
+    const hidden = req.body?.hidden;
+    // لازم boolean صريح — مفيش تفسير للقيمة الناقصة أو الغلط
+    if (typeof hidden !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'hidden must be a boolean (true or false)' });
+    }
+
     const ids = Array.isArray(req.body?.ids)
       ? req.body.ids.filter((x) => typeof x === 'string' && x.trim() !== '')
       : [];
