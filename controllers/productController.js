@@ -37,7 +37,7 @@ const deleteFromImageKit = async (fileId) => {
 /** تحويل حقول الـ multipart (نصوص) لأنواع مناسبة */
 const parseProductBody = (body) => {
   const out = { ...body };
-  const boolKeys = ['isOffer', 'isBestSeller', 'isAvailable'];
+  const boolKeys = ['isOffer', 'isBestSeller', 'isAvailable', 'hidden'];
   for (const key of boolKeys) {
     if (out[key] === undefined) continue;
     const v = out[key];
@@ -57,7 +57,8 @@ const parseProductBody = (body) => {
 // ─────────────────────────────────────────
 exports.getAllProducts = async (req, res) => {
   try {
-    const result = await paginate('product', req);
+    // المتجر العام: المنتجات المخفية مش بتظهر خالص
+    const result = await paginate('product', req, { excludeHidden: true });
     res.status(200).json({ success: true, ...result });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -78,6 +79,18 @@ exports.getWarehouseProducts = async (req, res) => {
 };
 
 // ─────────────────────────────────────────
+// GET /api/products/admin/all  (لوحة التحكم — بترجع المخفي والظاهر)
+// ─────────────────────────────────────────
+exports.getAdminProducts = async (req, res) => {
+  try {
+    const result = await paginate('product', req, { allowHiddenFilter: true });
+    res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ─────────────────────────────────────────
 // PATCH /api/products/:id/publish
 // ─────────────────────────────────────────
 exports.publishProduct = async (req, res) => {
@@ -87,6 +100,7 @@ exports.publishProduct = async (req, res) => {
 
     const product = await prisma.product.update({
       where: { id: req.params.id },
+      // النشر بيلمس التوفر بس — الإخفاء والظهور ليهم إجرائهم لوحدهم
       data: { isAvailable: true }
     });
 
@@ -106,6 +120,8 @@ exports.getProductById = async (req, res) => {
     });
 
     if (!product) return res.status(404).json({ message: 'المنتج مش موجود' });
+    // المنتج المخفي مش موجود بالنسبة للمتجر
+    if (product.hidden) return res.status(404).json({ message: 'المنتج مش موجود' });
 
     recordSiteVisitFireAndForget(req, {
       event: 'product_view',
@@ -281,6 +297,74 @@ exports.deleteProductImage = async (req, res) => {
 
     res.status(200).json({ success: true, message: `Image ${slot} deleted successfully`, data: product });
 
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ─────────────────────────────────────────
+// PATCH /api/products/:id/hidden   { hidden: true|false }
+// إخفاء/إظهار منتج واحد من غير حذف
+// ─────────────────────────────────────────
+exports.setProductHidden = async (req, res) => {
+  try {
+    const hidden = req.body?.hidden;
+    // لازم boolean صريح — مفيش تفسير للقيمة الناقصة أو الغلط
+    if (typeof hidden !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'hidden must be a boolean (true or false)' });
+    }
+
+    const existing = await prisma.product.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Product not found' });
+
+    const product = await prisma.product.update({
+      where: { id: req.params.id },
+      data: { hidden },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: hidden ? 'Product hidden from store' : 'Product visible in store again',
+      data: product,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ─────────────────────────────────────────
+// POST /api/products/bulk-hidden   { ids: [...], hidden: true|false }
+// إخفاء/إظهار مجموعة منتجات مرة واحدة
+// ─────────────────────────────────────────
+exports.bulkSetHidden = async (req, res) => {
+  try {
+    const hidden = req.body?.hidden;
+    // لازم boolean صريح — مفيش تفسير للقيمة الناقصة أو الغلط
+    if (typeof hidden !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'hidden must be a boolean (true or false)' });
+    }
+
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids.filter((x) => typeof x === 'string' && x.trim() !== '')
+      : [];
+
+    if (ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'ids array is required' });
+    }
+    if (ids.length > 500) {
+      return res.status(400).json({ success: false, message: 'Too many ids in one request (max 500)' });
+    }
+
+    const result = await prisma.product.updateMany({
+      where: { id: { in: ids } },
+      data: { hidden },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: hidden ? `${result.count} products hidden` : `${result.count} products visible again`,
+      data: { count: result.count, requested: ids.length, hidden },
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

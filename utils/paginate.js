@@ -11,6 +11,7 @@ const paginate = async (modelName, req, options = {}) => {
     const onOffer = req.query.onOffer ?? req.query.offer ?? "";
     const bestSeller = req.query.bestSeller ?? req.query.isBestSeller ?? req.query.bestseller ?? "";
     const isAvailable = req.query.isAvailable ?? "";
+    const hidden = req.query.hidden ?? "";
 
     const skip = (page - 1) * limit;
 
@@ -33,6 +34,14 @@ const paginate = async (modelName, req, options = {}) => {
       where.quantity = { gt: 0 }; // لازم الكمية تكون أكبر من صفر
     }
     if (isAvailable === "false") where.isAvailable = false;
+
+    // ✅ الإخفاء: بيتفعّل بس للمسارات اللي بتطلبه صريح (المتجر العام يستبعد المخفي)
+    if (options.excludeHidden) where.hidden = false;
+    // فلتر اختياري للمخفي — للوحة التحكم بس (hidden=true / hidden=false)
+    if (options.allowHiddenFilter) {
+      if (hidden === "true" || hidden === "1") where.hidden = true;
+      if (hidden === "false" || hidden === "0") where.hidden = false;
+    }
 
     console.log('Filter:', where); // ✅ للتأكد
     console.log('Page:', page, 'Limit:', limit); // ✅ للتأكد

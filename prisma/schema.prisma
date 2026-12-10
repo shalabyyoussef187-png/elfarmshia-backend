@@ -52,6 +52,8 @@ model Product {
   imageThumbnailUrl3   String?  @default("")
   isAvailable          Boolean  @default(true)
   quantity             Int      @default(0)
+  // إخفاء المنتج من المتجر بدون حذف (false = ظاهر)
+  hidden               Boolean  @default(false)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
