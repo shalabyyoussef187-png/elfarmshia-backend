@@ -14,8 +14,13 @@ const { login, me, register, refresh } = require('../controllers/adminAuthContro
  * @swagger
  * /api/admin/auth/register:
  *   post:
- *     summary: إنشاء حساب أدمن جديد
+ *     summary: إنشاء حساب أدمن جديد (يتطلب توكن أدمن)
+ *     description: >
+ *       مقصور على أدمن مسجّل دخوله بالفعل. لإنشاء أول أدمن استخدم
+ *       `node scripts/create-admin.js <email> <password>` من بيئة السيرفر.
  *     tags: [AdminAuth]
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -35,8 +40,12 @@ const { login, me, register, refresh } = require('../controllers/adminAuthContro
  *         description: نجاح — يُرجع token للأدمن الجديد
  *       400:
  *         description: بيانات غير صحيحة أو الأدمن موجود
+ *       401:
+ *         description: غير مصرّح — توكن أدمن مطلوب
+ *       403:
+ *         description: ممنوع — التوكن ليس توكن أدمن
  */
-router.post('/register', register);
+router.post('/register', requireAdminAuth, register);
 
 /**
  * @swagger
