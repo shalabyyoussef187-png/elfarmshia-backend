@@ -1,5 +1,31 @@
 const prisma = require('../utils/prisma');
 const paginate = require('../utils/paginate');
+const { buildTree } = require('../utils/productCategory');
+
+// ✅ شجرة الأقسام الفرعية بالأرقام (public) — بتتحسب من الكتالوج وبتتخزن 10 دقايق
+let treeCache = { at: 0, data: null };
+const TREE_TTL_MS = 10 * 60 * 1000;
+
+exports.getCategoryTree = async (req, res) => {
+  try {
+    const now = Date.now();
+    if (treeCache.data && now - treeCache.at < TREE_TTL_MS) {
+      return res.status(200).json({ success: true, cached: true, ...treeCache.data });
+    }
+    const products = await prisma.product.findMany({
+      select: { id: true, name: true, brand: true, category: true },
+    });
+    const data = {
+      total: products.length,
+      parents: buildTree(products),
+      updatedAt: new Date().toISOString(),
+    };
+    treeCache = { at: now, data };
+    res.status(200).json({ success: true, ...data });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
 
 // ✅ Get All Categorie
 exports.getAllCategories = async (req, res) => {
