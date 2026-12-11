@@ -38,6 +38,20 @@ const categoryController = require('../controllers/categoryController');
  *       500:
  *         description: خطأ في السيرفر
  */
+/**
+ * @swagger
+ * /api/categories/tree:
+ *   get:
+ *     summary: شجرة الأقسام الرئيسية والفرعية مع عدد المنتجات في كل قسم
+ *     tags: [Categories]
+ *     responses:
+ *       200:
+ *         description: تم جلب الشجرة بنجاح
+ *       500:
+ *         description: خطأ في السيرفر
+ */
+router.get('/tree', categoryController.getCategoryTree);
+
 router.get('/', categoryController.getAllCategories);
 
 /**
