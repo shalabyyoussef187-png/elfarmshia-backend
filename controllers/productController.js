@@ -1,5 +1,6 @@
 const prisma = require('../utils/prisma');
 const paginate = require('../utils/paginate');
+const { decorate, decorateAll } = require('../utils/productCategory');
 const { recordSiteVisitFireAndForget } = require('../utils/trackVisit');
 const ImageKit = require('imagekit');
 
@@ -58,7 +59,9 @@ const parseProductBody = (body) => {
 exports.getAllProducts = async (req, res) => {
   try {
     const result = await paginate('product', req);
-    res.status(200).json({ success: true, ...result });
+    // ✅ كل منتج بياخد قسمه الفرعي (subcategory / categoryPath) من غير ما قيمة
+    //    الـ category المخزّنة تتغير، عشان لوحة التحكم تفضل تعدّل الأصل.
+    res.status(200).json({ success: true, ...result, data: decorateAll(result.data) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -71,7 +74,7 @@ exports.getWarehouseProducts = async (req, res) => {
   try {
     req.query.isAvailable = 'false';
     const result = await paginate('product', req);
-    res.status(200).json({ success: true, ...result });
+    res.status(200).json({ success: true, ...result, data: decorateAll(result.data) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -114,7 +117,7 @@ exports.getProductById = async (req, res) => {
       resourceType: 'product',
     });
 
-    res.json(product);
+    res.json(decorate(product));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
