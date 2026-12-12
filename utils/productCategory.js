@@ -259,26 +259,42 @@ function decorateAll(rows) {
 /** Main category -> sub-categories with product counts, for the storefront. */
 function buildTree(products) {
   const parents = new Map();
+  const addPic = (list, pic) => {
+    if (pic && list.length < 4 && !list.includes(pic)) list.push(pic);
+  };
   for (const p of products) {
     const { parent, sub } = resolve(p);
     if (!parent) continue;
+    // صورة حقيقية من القسم تتحط في البلاطة (٢×٢)
+    const pic = p.imageThumbnailUrl || p.imageUrl || null;
     let node = parents.get(parent);
     if (!node) {
-      node = { name: parent, count: 0, children: new Map() };
+      node = { name: parent, count: 0, pics: [], children: new Map() };
       parents.set(parent, node);
     }
     node.count += 1;
-    if (sub) node.children.set(sub, (node.children.get(sub) || 0) + 1);
+    addPic(node.pics, pic);
+    if (sub) {
+      let child = node.children.get(sub);
+      if (!child) {
+        child = { count: 0, pics: [] };
+        node.children.set(sub, child);
+      }
+      child.count += 1;
+      addPic(child.pics, pic);
+    }
   }
   return [...parents.entries()]
     .map(([name, node]) => ({
       name,
       count: node.count,
+      pics: node.pics,
       children: [...node.children.entries()]
-        .map(([childName, count]) => ({
+        .map(([childName, child]) => ({
           name: childName,
           label: LABELS[childName] || childName,
-          count,
+          count: child.count,
+          pics: child.pics,
           path: `${name}${SEP}${childName}`,
         }))
         .sort((a, b) => b.count - a.count),
