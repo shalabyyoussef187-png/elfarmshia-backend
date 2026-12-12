@@ -13,7 +13,7 @@ exports.getCategoryTree = async (req, res) => {
       return res.status(200).json({ success: true, cached: true, ...treeCache.data });
     }
     const products = await prisma.product.findMany({
-      select: { id: true, name: true, brand: true, category: true },
+      select: { id: true, name: true, brand: true, category: true, imageUrl: true, imageThumbnailUrl: true },
     });
     const data = {
       total: products.length,
