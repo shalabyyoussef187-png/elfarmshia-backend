@@ -22,8 +22,12 @@ const paginate = async (modelName, req, options = {}) => {
       where[searchField] = { contains: search, mode: 'insensitive' };
     }
     
-    // للـ Products بس
-    if (category) where.category = category;
+    // للـ Products بس — القسم الرئيسي بيشمل كل الأقسام الفرعية اللي تحته
+    if (category) {
+      where.category = String(category).includes(' - ')
+        ? String(category)
+        : { startsWith: String(category) };
+    }
     if (brand) where.brand = brand;
     if (onOffer === "true" || onOffer === "1") where.isOffer = true;
     if (bestSeller === "true" || bestSeller === "1") where.isBestSeller = true;
@@ -33,13 +37,32 @@ const paginate = async (modelName, req, options = {}) => {
       where.quantity = { gt: 0 }; // لازم الكمية تكون أكبر من صفر
     }
     if (isAvailable === "false") where.isAvailable = false;
+    // نطاق السعر (اختياري)
+    const minPrice = parseFloat(req.query.minPrice);
+    const maxPrice = parseFloat(req.query.maxPrice);
+    if (Number.isFinite(minPrice) || Number.isFinite(maxPrice)) {
+      where.price = {};
+      if (Number.isFinite(minPrice)) where.price.gte = minPrice;
+      if (Number.isFinite(maxPrice)) where.price.lte = maxPrice;
+    }
 
     console.log('Filter:', where); // ✅ للتأكد
     console.log('Page:', page, 'Limit:', limit); // ✅ للتأكد
 
+    // ترتيب النتائج (اختياري) — الافتراضي الأحدث
+    const SORTS = {
+      price_asc: [{ price: 'asc' }],
+      price_desc: [{ price: 'desc' }],
+      newest: [{ createdAt: 'desc' }],
+      discount: [{ offerDiscountPercent: { sort: 'desc', nulls: 'last' } }],
+      available: [{ isAvailable: 'desc' }, { quantity: 'desc' }],
+    };
+    const sortKey = String(req.query.sort || '').toLowerCase();
+    const orderBy = SORTS[sortKey] || options.sort || { createdAt: 'desc' };
+
     const findArgs = {
       where,
-      orderBy: options.sort || { createdAt: 'desc' },
+      orderBy,
       skip,
       take: limit,
     };
