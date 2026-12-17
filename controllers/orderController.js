@@ -191,3 +191,149 @@ exports.deleteOrder = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
+// ✅ خصم العلاج الشهري والروشتات — شريحة واحدة حسب قيمة أدوية السلة.
+// غيّر الأرقام هنا بس، أو خلي الأرقام فاضية/صفّر النسب عشان تقفل الخصم.
+const MEDICINE_CATEGORY_PREFIX = 'الأدوية والعلاجات';
+const MONTHLY_DISCOUNT_TIERS = [
+  { min: 1500, percent: 15 },
+  { min: 1000, percent: 10 },
+  { min: 500, percent: 5 },
+];
+
+function monthlyDiscountPercentFor(medicinesSubtotal) {
+  const tier = MONTHLY_DISCOUNT_TIERS.find((t) => medicinesSubtotal >= t.min);
+  return tier ? tier.percent : 0;
+}
+
+// ✅ إنشاء أوردر للسلة كلها مرة واحدة (السيرفر هو اللي بيحسب الخصم)
+exports.createCartOrders = async (req, res) => {
+  try {
+    const { customerName, phone, addressText, lat, lng, items } = req.body;
+
+    if (!customerName || !phone || !addressText) {
+      return res.status(400).json({ success: false, message: 'بيانات العميل ناقصة' });
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, message: 'السلة فاضية' });
+    }
+
+    const ids = items.map((item) => String(item.productId));
+    const products = await prisma.product.findMany({ where: { id: { in: ids } } });
+
+    const lines = [];
+    for (const item of items) {
+      const product = products.find((p) => p.id === item.productId);
+      if (!product) {
+        return res.status(404).json({ success: false, message: 'المنتج مش موجود' });
+      }
+      const quantity = Math.max(1, parseInt(item.quantity, 10) || 1);
+      if (product.quantity < quantity) {
+        return res.status(400).json({
+          success: false,
+          message: `الكمية المطلوبة غير متوفرة: ${product.name}`,
+        });
+      }
+      lines.push({ product, quantity });
+    }
+
+    const lineTotal = (line) => (Number(line.product.price) || 0) * line.quantity;
+    const subtotal = lines.reduce((sum, line) => sum + lineTotal(line), 0);
+    const medicinesSubtotal = lines
+      .filter(
+        (line) =>
+          String(line.product.category || '').startsWith(MEDICINE_CATEGORY_PREFIX) &&
+          !line.product.isOffer,
+      )
+      .reduce((sum, line) => sum + lineTotal(line), 0);
+    const discountPercent = monthlyDiscountPercentFor(medicinesSubtotal);
+    const discountAmount = Math.round(medicinesSubtotal * discountPercent) / 100;
+    const total = Math.max(0, subtotal - discountAmount);
+
+    const createOps = lines.map((line) =>
+      prisma.order.create({
+        data: {
+          customerName,
+          phone,
+          addressText,
+          lat,
+          lng,
+          productId: line.product.id,
+          productName: line.product.name,
+          quantity: line.quantity,
+        },
+      }),
+    );
+    const updateOps = lines.map((line) => {
+      const newQuantity = line.product.quantity - line.quantity;
+      return prisma.product.update({
+        where: { id: line.product.id },
+        data: {
+          quantity: newQuantity,
+          isAvailable: newQuantity > 0 ? line.product.isAvailable : false,
+        },
+      });
+    });
+
+    const results = await prisma.$transaction([...createOps, ...updateOps]);
+    const created = results.slice(0, lines.length);
+
+    const sessionId = getOrCreateSessionId(req, res);
+    trackAction({
+      req,
+      actionType: 'create_cart_order',
+      resourceId: created.map((o) => String(o.id)).join(','),
+      resourceType: 'order',
+      sessionId,
+      properties: { items: lines.length, subtotal, discountPercent, discountAmount, total },
+    });
+
+    for (const order of created) {
+      try {
+        await pusher.trigger('pharma-channel', 'order-created', {
+          message: `🛒 أوردر جديد: ${order.productName}`,
+          data: order,
+          timestamp: new Date(),
+        });
+      } catch (pusherErr) {
+        console.error('Pusher trigger failed:', pusherErr.message);
+      }
+    }
+
+    const itemsText = lines
+      .map((line) => `• ${line.product.name} × ${line.quantity} = ${lineTotal(line)} ج.م`)
+      .join('\n');
+    const locationLine =
+      lat && lng
+        ? `\n🗺️ <b>الموقع (GPS):</b> <a href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}">رابط جوجل ماب</a>`
+        : '';
+
+    const telegramMessage = `
+🛒 <b>أوردر جديد !</b>
+
+👤 <b>العميل:</b> ${customerName}
+📞 <b>الموبايل:</b> ${phone}
+📍 <b>العنوان:</b> ${addressText}${locationLine}
+
+📦 <b>المنتجات:</b>
+${itemsText}
+
+💰 <b>الإجمالي قبل الخصم:</b> ${subtotal} ج.م
+🎁 <b>خصم العلاج الشهري (${discountPercent}%):</b> -${discountAmount} ج.م
+💵 <b>الإجمالي المطلوب:</b> ${total} ج.م
+    `;
+    try {
+      await sendTelegramMessage(telegramMessage);
+    } catch (telegramErr) {
+      console.error('Telegram send failed:', telegramErr.message);
+    }
+
+    res.status(201).json({
+      success: true,
+      data: { orders: created, subtotal, medicinesSubtotal, discountPercent, discountAmount, total },
+    });
+  } catch (error) {
+    console.error('createCartOrders failed:', error);
+    res.status(400).json({ success: false, message: error.message });
+  }
+};
