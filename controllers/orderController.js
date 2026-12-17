@@ -218,6 +218,35 @@ exports.createCartOrders = async (req, res) => {
       return res.status(400).json({ success: false, message: 'السلة فاضية' });
     }
 
+    const idempotencyKey = req.get('Idempotency-Key') || req.body.idempotencyKey;
+
+    // Retry-safe: if we already stored this key, return the same orders and
+    // the same totals instead of creating a second set.
+    if (idempotencyKey) {
+      const prior = await prisma.analytics.findFirst({
+        where: {
+          actionType: 'cart_order_idempotency',
+          sessionId: String(idempotencyKey),
+        },
+      });
+      if (prior && prior.properties && Array.isArray(prior.properties.orderIds)) {
+        const priorOrders = await prisma.order.findMany({
+          where: { id: { in: prior.properties.orderIds } },
+        });
+        return res.status(200).json({
+          success: true,
+          data: {
+            orders: priorOrders,
+            subtotal: prior.properties.subtotal,
+            discountPercent: prior.properties.discountPercent,
+            discountAmount: prior.properties.discountAmount,
+            total: prior.properties.total,
+            duplicate: true,
+          },
+        });
+      }
+    }
+
     const ids = items.map((item) => String(item.productId));
     const products = await prisma.product.findMany({ where: { id: { in: ids } } });
 
@@ -277,6 +306,31 @@ exports.createCartOrders = async (req, res) => {
 
     const results = await prisma.$transaction([...createOps, ...updateOps]);
     const created = results.slice(0, lines.length);
+
+    // Store the key with the totals the server actually charged, so a retry
+    // can never re-price the order.
+    if (idempotencyKey) {
+      try {
+        await prisma.analytics.create({
+          data: {
+            event: 'order',
+            actionType: 'cart_order_idempotency',
+            resourceType: 'order',
+            resourceId: created.map((o) => String(o.id)).join(','),
+            sessionId: String(idempotencyKey),
+            properties: {
+              orderIds: created.map((o) => String(o.id)),
+              subtotal,
+              discountPercent,
+              discountAmount,
+              total,
+            },
+          },
+        });
+      } catch (storeErr) {
+        console.error('idempotency store failed:', storeErr.message);
+      }
+    }
 
     const sessionId = getOrCreateSessionId(req, res);
     trackAction({
