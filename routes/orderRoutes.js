@@ -78,6 +78,8 @@ const orderController = require('../controllers/orderController');
  *                       type: string
  *                       example: pending
  */
+router.post('/cart', orderController.createCartOrders);
+
 router.post('/', orderController.createOrder);
 
 /**
