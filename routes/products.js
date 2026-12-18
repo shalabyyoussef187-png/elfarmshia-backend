@@ -10,7 +10,10 @@ const {
   deleteProduct,
   deleteProductImage,
   getWarehouseProducts,
+  getAdminProducts,
   publishProduct,
+  setProductHidden,
+  bulkSetHidden,
 } = require('../controllers/productController');
 
 // ✅ Multer — بيخزن الصور في الـ memory مباشرة
@@ -114,6 +117,91 @@ router.get('/warehouse', requireAdminAuth, getWarehouseProducts);
  *         description: تم نشر المنتج بنجاح
  */
 router.patch('/:id/publish', requireAdminAuth, publishProduct);
+
+/**
+ * @swagger
+ * /api/products/{id}/hidden:
+ *   patch:
+ *     summary: إخفاء أو إظهار منتج في المتجر (بدون حذف)
+ *     tags: [Products]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [hidden]
+ *             properties:
+ *               hidden:
+ *                 type: boolean
+ *                 description: true = مخفي من المتجر، false = ظاهر
+ *     responses:
+ *       200:
+ *         description: تم التحديث بنجاح
+ *       404:
+ *         description: المنتج مش موجود
+ */
+router.patch('/:id/hidden', requireAdminAuth, setProductHidden);
+
+/**
+ * @swagger
+ * /api/products/bulk-hidden:
+ *   post:
+ *     summary: إخفاء أو إظهار مجموعة منتجات مرة واحدة بالـ id
+ *     tags: [Products]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ids, hidden]
+ *             properties:
+ *               ids:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                 description: IDs المنتجات (حد أقصى 500)
+ *               hidden:
+ *                 type: boolean
+ *     responses:
+ *       200:
+ *         description: تم التحديث بنجاح
+ *       400:
+ *         description: ids ناقصة أو أكتر من 500
+ */
+router.post('/bulk-hidden', requireAdminAuth, bulkSetHidden);
+
+/**
+ * @swagger
+ * /api/products/admin/all:
+ *   get:
+ *     summary: جلب المنتجات للوحة التحكم (بما فيها المخفي)
+ *     tags: [Products]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: hidden
+ *         schema:
+ *           type: string
+ *           enum: ['true', 'false']
+ *         description: فلتر اختياري — المخفي فقط أو الظاهر فقط
+ *     responses:
+ *       200:
+ *         description: تم جلب المنتجات بنجاح
+ */
+router.get('/admin/all', requireAdminAuth, getAdminProducts);
 
 /**
  * @swagger
