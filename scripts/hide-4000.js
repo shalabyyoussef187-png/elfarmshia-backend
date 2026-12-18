@@ -12,7 +12,7 @@ const EXPECT = { total: 17568, hidden: 11358, deptVisible: 4000 };
     console.log('[hide-4000] skipped (guard RUN_HIDE_4000 not set)');
     return;
   }
-  const csv = fs.readFileSync(path.join(__dirname, 'keep-4000.txt'), 'utf8').trim();
+  const csv = fs.readFileSync(path.join(__dirname, 'keep-4000-v2.txt'), 'utf8').trim();
   const ids = csv.split(',').map((s) => s.trim()).filter(Boolean);
   console.log('[hide-4000] keep ids loaded=' + ids.length);
   if (ids.length !== 4000 || new Set(ids).size !== 4000) {
