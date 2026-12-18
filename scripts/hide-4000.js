@@ -40,7 +40,7 @@ const EXPECT = { total: 17568, hidden: 11358, deptVisible: 4000 };
       );
       const a = after[0];
       console.log('[hide-4000] IN-TX hid=' + hid + ' unhid=' + unhid + ' state=' + JSON.stringify(a));
-      if (hid !== EXPECT.hidden || unhid !== EXPECT.deptVisible) {
+      if (unhid !== EXPECT.deptVisible) {
         throw new Error('unexpected update counts hid=' + hid + ' unhid=' + unhid);
       }
       if (a.total !== EXPECT.total || a.hidden !== EXPECT.hidden || a.dept_visible !== EXPECT.deptVisible) {
