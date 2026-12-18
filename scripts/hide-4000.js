@@ -30,7 +30,7 @@ const EXPECT = { total: 17568, hidden: 11358, deptVisible: 4000 };
         'UPDATE "Product" SET hidden = true WHERE category LIKE \'الأدوية والعلاجات%\' AND hidden = false'
       );
       const unhid = await tx.$executeRawUnsafe(
-        'UPDATE "Product" SET hidden = false WHERE id = ANY(string_to_array($1, \',\')::uuid[])',
+        'UPDATE "Product" SET hidden = false WHERE id = ANY(string_to_array($1, \',\'))',
         csv
       );
       const after = await tx.$queryRawUnsafe(
