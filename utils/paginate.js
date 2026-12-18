@@ -1,5 +1,9 @@
 // utils/paginate.js
 const prisma = require('./prisma');
+const productSearch = require('./productSearch');
+
+// A search page never returns more than this, whatever the caller asks for.
+const MAX_SEARCH_PAGE = 60;
 
 const paginate = async (modelName, req, options = {}) => {
   try {
@@ -15,13 +19,37 @@ const paginate = async (modelName, req, options = {}) => {
     const skip = (page - 1) * limit;
 
     let where = {};
-    
-    // ✅ البحث - لو فيه search
+    let smart = null;
+
+    // ✅ البحث
+    // smartSearch: الأسماء في الكتالوج إنجليزي والعميل بيكتب عربي أو بيغلط حرف،
+    // فالمطابقة بتتم على فهرس الأسماء في الذاكرة (نفس منطق الواجهة) وبعدها
+    // الداتابيز هي اللي بتفلتر وبتعدّ وبتجيب الصفحة — فالأسعار والتوفر والأقسام
+    // كلها زي ما هي. لو الفهرس وقع، بنرجع للبحث الحرفي القديم.
     if (search && search.trim() !== "") {
-      const searchField = options.searchField || "name";
-      where[searchField] = { contains: search, mode: 'insensitive' };
+      const useSmart = options.smartSearch && String(req.query.smart || "") !== "0";
+      if (useSmart) {
+        const hit = await productSearch.matchIds(search);
+        if (hit.failed) {
+          const searchField = options.searchField || "name";
+          where[searchField] = { contains: search, mode: 'insensitive' };
+        } else {
+          smart = { ids: hit.items.map((e) => e.id), approx: !!hit.approx, truncated: !!hit.truncated };
+          if (!smart.ids.length) {
+            return {
+              data: [],
+              pagination: { total: 0, page, pages: 0, limit, next: null, prev: null },
+              search: { approx: smart.approx, truncated: false },
+            };
+          }
+          where.id = { in: smart.ids };
+        }
+      } else {
+        const searchField = options.searchField || "name";
+        where[searchField] = { contains: search, mode: 'insensitive' };
+      }
     }
-    
+
     // للـ Products بس — القسم الرئيسي بيشمل كل الأقسام الفرعية اللي تحته
     if (category) {
       where.category = String(category).includes(' - ')
@@ -59,6 +87,33 @@ const paginate = async (modelName, req, options = {}) => {
     };
     const sortKey = String(req.query.sort || '').toLowerCase();
     const orderBy = SORTS[sortKey] || options.sort || { createdAt: 'desc' };
+
+    // ✅ نتيجة بحث: نجيب الصفوف المطابقة كلها (بحد أقصى فهرس البحث) ونرتّبها
+    //    بدرجة المطابقة، وبعدين نقطّع الصفحة. الصفحة نفسها صغيرة زي العادي.
+    if (smart) {
+      const cappedLimit = Math.min(limit, MAX_SEARCH_PAGE);
+      const findArgs = { where, orderBy };
+      if (options.include) findArgs.include = options.include;
+      const rows = await prisma[modelName].findMany(findArgs);
+      if (!sortKey) {
+        const rank = new Map(smart.ids.map((id, i) => [id, i]));
+        rows.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
+      }
+      const total = rows.length;
+      const pages = Math.ceil(total / cappedLimit);
+      return {
+        data: rows.slice(skip, skip + cappedLimit),
+        pagination: {
+          total,
+          page,
+          pages,
+          limit: cappedLimit,
+          next: page < pages ? page + 1 : null,
+          prev: page > 1 ? page - 1 : null,
+        },
+        search: { approx: smart.approx, truncated: smart.truncated },
+      };
+    }
 
     const findArgs = {
       where,
