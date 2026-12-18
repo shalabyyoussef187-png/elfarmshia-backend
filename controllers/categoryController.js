@@ -12,7 +12,9 @@ exports.getCategoryTree = async (req, res) => {
     if (treeCache.data && now - treeCache.at < TREE_TTL_MS) {
       return res.status(200).json({ success: true, cached: true, ...treeCache.data });
     }
+    // ✅ المنتجات المخفية مش بتتحسب في شجرة الأقسام العامة
     const products = await prisma.product.findMany({
+      where: { hidden: false },
       select: { id: true, name: true, brand: true, category: true, imageUrl: true, imageThumbnailUrl: true },
     });
     const data = {
