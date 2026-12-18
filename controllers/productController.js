@@ -58,7 +58,8 @@ const parseProductBody = (body) => {
 // ─────────────────────────────────────────
 exports.getAllProducts = async (req, res) => {
   try {
-    const result = await paginate('product', req);
+    // بحث ذكي: عربي/إنجليزي + غلطة حرف واحدة. الاستعلام نفسه لسه على الداتابيز.
+    const result = await paginate('product', req, { smartSearch: true });
     // ✅ كل منتج بياخد قسمه الفرعي (subcategory / categoryPath) من غير ما قيمة
     //    الـ category المخزّنة تتغير، عشان لوحة التحكم تفضل تعدّل الأصل.
     res.status(200).json({ success: true, ...result, data: decorateAll(result.data) });
