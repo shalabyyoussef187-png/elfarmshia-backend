@@ -4,7 +4,7 @@ const productAnalyticsController = require('../controllers/productAnalyticsContr
 const requireAdminAuth = require('../middleware/requireAdminAuth');
 // we might want to decode user info if present for tracking, but not require it.
 const jwt = require('jsonwebtoken');
-const { jwtSecret } = require('../utils/authTokens');
+const { jwtSecret, VERIFY_OPTS } = require('../utils/authTokens');
 
 // Middleware to extract user info without failing if not logged in
 const optionalAuth = (req, res, next) => {
@@ -12,7 +12,7 @@ const optionalAuth = (req, res, next) => {
   if (header && header.startsWith('Bearer ')) {
     const token = header.slice(7).trim();
     try {
-      const decoded = jwt.verify(token, jwtSecret());
+      const decoded = jwt.verify(token, jwtSecret(), VERIFY_OPTS);
       if (decoded.userId) {
         req.user = { id: decoded.userId };
       }

@@ -2,11 +2,14 @@ const jwt = require('jsonwebtoken');
 
 function jwtSecret() {
   const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    console.warn('[auth] JWT_SECRET is not set; using insecure dev default');
+  // Fail closed: never fall back to a default that is printed in this repo.
+  if (!secret || !String(secret).trim()) {
+    throw new Error('JWT_SECRET is not set — refusing to sign or verify tokens');
   }
-  return secret || 'dev-only-change-JWT_SECRET-in-production';
+  return secret;
 }
+
+const VERIFY_OPTS = { algorithms: ['HS256'] };
 
 const defaultExpires = () => process.env.JWT_EXPIRES_IN || '7d';
 
@@ -32,4 +35,4 @@ function signToken(userId) {
   return signUserToken(userId);
 }
 
-module.exports = { jwtSecret, signUserToken, signAdminToken, signAdminRefreshToken, signToken };
+module.exports = { jwtSecret, VERIFY_OPTS, signUserToken, signAdminToken, signAdminRefreshToken, signToken };

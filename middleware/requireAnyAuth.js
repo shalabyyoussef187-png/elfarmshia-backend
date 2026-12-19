@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prisma');
-const { jwtSecret } = require('../utils/authTokens');
+const { jwtSecret, VERIFY_OPTS } = require('../utils/authTokens');
 
 /**
  * Validates Bearer JWT with `userId` or `adminId` claim and sets req.user or req.admin.
@@ -25,7 +25,7 @@ module.exports = async function requireAnyAuth(req, res, next) {
 
     let decoded;
     try {
-      decoded = jwt.verify(token, jwtSecret());
+      decoded = jwt.verify(token, jwtSecret(), VERIFY_OPTS);
     } catch {
       return res.status(401).json({
         success: false,
