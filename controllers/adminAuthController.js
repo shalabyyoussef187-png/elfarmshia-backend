@@ -1,6 +1,6 @@
 const prisma = require('../utils/prisma');
 const bcrypt = require('bcryptjs');
-const { signAdminToken, signAdminRefreshToken, jwtSecret } = require('../utils/authTokens');
+const { signAdminToken, signAdminRefreshToken, jwtSecret, VERIFY_OPTS } = require('../utils/authTokens');
 const jwt = require('jsonwebtoken');
 
 exports.login = async (req, res) => {
@@ -114,7 +114,7 @@ exports.refresh = async (req, res) => {
     }
 
     // Verify the refresh token
-    const decoded = jwt.verify(refreshToken, jwtSecret());
+    const decoded = jwt.verify(refreshToken, jwtSecret(), VERIFY_OPTS);
     
     // Check if admin still exists
     const admin = await prisma.admin.findUnique({
