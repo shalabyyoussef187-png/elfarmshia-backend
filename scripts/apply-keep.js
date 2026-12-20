@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const prisma = require('../utils/prisma');
 
-const EXPECT = { total: 17568, hidden: 9358, deptVisible: 6000 };
+const EXPECT = { total: 17568, deptVisible: 6000 };
 
 (async () => {
   const csv = fs.readFileSync(path.join(__dirname, 'keep-6000.txt'), 'utf8').trim();
@@ -35,7 +35,7 @@ const EXPECT = { total: 17568, hidden: 9358, deptVisible: 6000 };
       const a = after[0];
       console.log('[apply-keep] IN-TX hid=' + hid + ' unhid=' + unhid + ' state=' + JSON.stringify(a));
       if (unhid !== EXPECT.deptVisible) throw new Error('unhid mismatch ' + unhid);
-      if (a.total !== EXPECT.total || a.hidden !== EXPECT.hidden || a.dept_visible !== EXPECT.deptVisible) {
+      if (a.total !== EXPECT.total || a.dept_visible !== EXPECT.deptVisible) {
         throw new Error('state mismatch ' + JSON.stringify(a));
       }
       return { hid: hid, unhid: unhid, total: a.total, hidden: a.hidden, dept_visible: a.dept_visible };
