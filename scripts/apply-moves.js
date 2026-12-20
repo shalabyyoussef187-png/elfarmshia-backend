@@ -20,8 +20,8 @@ const EXPECT = { total: 17568, deptVisible: 6000, moved: 955, puritan: 22 };
       for (const g of PLAN.moves) {
         const csv = g.ids.join(',');
         const n = await tx.$executeRawUnsafe(
-          'UPDATE "Product" SET category = $1, "categoryPath" = $2 WHERE id = ANY(string_to_array($3, \',\'))',
-          g.dest, g.dest + ' - ' + g.sub, csv
+          'UPDATE "Product" SET category = $1 WHERE id = ANY(string_to_array($2, \',\'))',
+          g.dest + ' - ' + g.sub, csv
         );
         moved += Number(n);
       }
@@ -29,8 +29,8 @@ const EXPECT = { total: 17568, deptVisible: 6000, moved: 955, puritan: 22 };
       for (const g of PLAN.puritan) {
         const csv = g.ids.join(',');
         const n = await tx.$executeRawUnsafe(
-          'UPDATE "Product" SET category = $1, "categoryPath" = $2 WHERE id = ANY(string_to_array($3, \',\'))',
-          'الفيتامينات والمكملات', 'الفيتامينات والمكملات - ' + g.sub, csv
+          'UPDATE "Product" SET category = $1 WHERE id = ANY(string_to_array($2, \',\'))',
+          'الفيتامينات والمكملات - ' + g.sub, csv
         );
         pur += Number(n);
       }
