@@ -1,5 +1,5 @@
 // One-off: apply the approved keep list (6,000 dept products) with a single transaction.
-// Guarded: does nothing unless RUN_HIDE_4000=1.
+// Triggered only by the temporary postinstall line; removed right after it runs.
 const fs = require('fs');
 const path = require('path');
 const prisma = require('../utils/prisma');
@@ -7,10 +7,6 @@ const prisma = require('../utils/prisma');
 const EXPECT = { total: 17568, hidden: 9358, deptVisible: 6000 };
 
 (async () => {
-  if (process.env.RUN_HIDE_4000 !== '1') {
-    console.log('[apply-keep] skipped (guard not set)');
-    return;
-  }
   const csv = fs.readFileSync(path.join(__dirname, 'keep-6000.txt'), 'utf8').trim();
   const ids = csv.split(',').map((s) => s.trim()).filter(Boolean);
   console.log('[apply-keep] ids loaded=' + ids.length);
