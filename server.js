@@ -67,6 +67,8 @@ const messageRoutes   = require('./routes/messages');
 const analyticsRoutes = require('./routes/analytics');
 const productAnalyticsRoutes = require('./routes/productAnalyticsRoutes');
 const orderRoutes     = require('./routes/orderRoutes'); 
+const collectionRoutes = require('./routes/collections');
+const couponRoutes    = require('./routes/coupons');
 
 app.use('/api/auth',       authRoutes);
 app.use('/api/admin/auth', adminAuthRoutes);
@@ -77,6 +79,8 @@ app.use('/api/messages',   messageRoutes);
 app.use('/api/analytics',  analyticsRoutes);
 app.use('/api/product-analytics', productAnalyticsRoutes);
 app.use('/api/orders',     orderRoutes); 
+app.use('/api/collections', collectionRoutes);
+app.use('/api/coupons',    couponRoutes);
 
 app.get('/', (req, res) => res.send('Server is running!'));
 
