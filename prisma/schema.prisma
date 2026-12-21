@@ -58,6 +58,7 @@ model Product {
   updatedAt            DateTime @updatedAt
 
   orders Order[]
+  collections CollectionProduct[]
 }
 
 model Order {
@@ -123,4 +124,74 @@ model Message {
   content   String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// ════════════════════════════════════════════════════════════════
+// التجميعات (Collections) — قسم جامع بدون ما المنتج يخرج من قسمه.
+// إضافة بحتة: ٤ جداول جديدة، مفيش أي عمود جديد على Product.
+// ════════════════════════════════════════════════════════════════
+model Collection {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  name        String
+  subtitle    String?
+  description String?
+  icon        String?
+  position    Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products CollectionProduct[]
+}
+
+model CollectionProduct {
+  id           String   @id @default(uuid())
+  collectionId String
+  productId    String
+  group        String?
+  position     Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, productId])
+  @@index([collectionId, group])
+}
+
+// ════════════════════════════════════════════════════════════════
+// الكوبونات
+// ════════════════════════════════════════════════════════════════
+model Coupon {
+  id          String    @id @default(uuid())
+  code        String    @unique
+  type        String    @default("percent") // percent | fixed
+  value       Float
+  minOrder    Float     @default(0)
+  maxUses     Int?
+  usedCount   Int       @default(0)
+  maxDiscount Float?
+  expiresAt   DateTime?
+  isActive    Boolean   @default(true)
+  label       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  orders OrderCoupon[]
+}
+
+// ربط الكوبون بالأوردر: جدول جديد بدل ما نضيف أعمدة على Order
+model OrderCoupon {
+  id        String   @id @default(uuid())
+  orderId   String
+  couponId  String
+  code      String
+  discount  Float
+  createdAt DateTime @default(now())
+
+  coupon Coupon @relation(fields: [couponId], references: [id])
+
+  @@index([orderId])
+  @@index([couponId])
 }
