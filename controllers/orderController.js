@@ -276,22 +276,38 @@ exports.createCartOrders = async (req, res) => {
           !line.product.isOffer,
       )
       .reduce((sum, line) => sum + lineTotal(line), 0);
-    const discountPercent = monthlyDiscountPercentFor(medicinesSubtotal);
-    const discountAmount = Math.round(medicinesSubtotal * discountPercent) / 100;
+    const monthlyPercent = monthlyDiscountPercentFor(medicinesSubtotal);
+    const monthlyAmount = Math.round(medicinesSubtotal * monthlyPercent) / 100;
 
-    // كود الخصم بيتحسب على المبلغ بعد خصم العلاج الشهري، والقاعدة واحدة
-    // اللي بتتحقق في /api/coupons/validate — مفيش حساب تاني في الفرونت.
+    // ✅ مفيش تراكب بين كود الخصم وخصم العلاج الشهري.
+    // لو الاتنين ينفعوا، بيتطبق الأكبر بس — عشان العميل ما يتعاقبش
+    // إنه كتب كود أقل من الخصم اللي كان بياخده أصلاً.
+    // الكود بيتقيّم على الإجمالي قبل أي خصم، لأن الخصم الشهري مش مطبّق معاه.
     let coupon = null;
     let couponDiscount = 0;
     if (couponCode) {
       const code = String(couponCode).trim().toUpperCase();
       const found = await prisma.coupon.findUnique({ where: { code } });
-      const verdict = evaluateCoupon(found, Math.max(0, subtotal - discountAmount));
+      const verdict = evaluateCoupon(found, subtotal);
       if (!verdict.valid) {
         return res.status(400).json({ success: false, message: verdict.message });
       }
       coupon = found;
       couponDiscount = verdict.discount;
+    }
+
+    // الأكبر بس هو اللي بيتطبق، والتاني بيتصفّر تمامًا (مش بيتسجل ولا بيتحسب).
+    const couponWins = couponDiscount > monthlyAmount;
+    const appliedDiscountType = couponWins
+      ? 'coupon'
+      : monthlyAmount > 0
+        ? 'monthly'
+        : 'none';
+    const discountPercent = couponWins ? 0 : monthlyPercent;
+    const discountAmount = couponWins ? 0 : monthlyAmount;
+    if (!couponWins) {
+      coupon = null;
+      couponDiscount = 0;
     }
 
     const total = Math.max(0, subtotal - discountAmount - couponDiscount);
@@ -414,7 +430,7 @@ exports.createCartOrders = async (req, res) => {
 ${itemsText}
 
 💰 <b>الإجمالي قبل الخصم:</b> ${subtotal} ج.م
-🎁 <b>خصم العلاج الشهري (${discountPercent}%):</b> -${discountAmount} ج.م${couponDiscount > 0 ? `\n🎟️ <b>كود خصم (${coupon.code}):</b> -${couponDiscount} ج.م` : ''}
+${discountAmount > 0 ? `🎁 <b>خصم العلاج الشهري (${discountPercent}%):</b> -${discountAmount} ج.م\n` : ''}${couponDiscount > 0 ? `🎟️ <b>كود خصم (${coupon.code}):</b> -${couponDiscount} ج.م\n` : ''}
 💵 <b>الإجمالي المطلوب:</b> ${total} ج.م
     `;
     try {
@@ -425,7 +441,20 @@ ${itemsText}
 
     res.status(201).json({
       success: true,
-      data: { orders: created, subtotal, medicinesSubtotal, discountPercent, discountAmount, couponCode: coupon ? coupon.code : null, couponDiscount, total },
+      data: {
+        orders: created,
+        subtotal,
+        medicinesSubtotal,
+        discountPercent,
+        discountAmount,
+        couponCode: coupon ? coupon.code : null,
+        couponDiscount,
+        total,
+        appliedDiscount: {
+          type: appliedDiscountType,
+          amount: discountAmount + couponDiscount,
+        },
+      },
     });
   } catch (error) {
     console.error('createCartOrders failed:', error);
