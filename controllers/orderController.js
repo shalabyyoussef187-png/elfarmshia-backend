@@ -2,6 +2,7 @@ const prisma = require('../utils/prisma');
 const pusher = require('../Pusher');
 const { trackAction, getOrCreateSessionId } = require('../utils/trackVisit');
 const { sendTelegramMessage } = require('../utils/telegram');
+const { evaluateCoupon } = require('./couponController');
 
 // ✅ إنشاء أوردر
 exports.createOrder = async (req, res) => {
@@ -209,7 +210,7 @@ function monthlyDiscountPercentFor(medicinesSubtotal) {
 // ✅ إنشاء أوردر للسلة كلها مرة واحدة (السيرفر هو اللي بيحسب الخصم)
 exports.createCartOrders = async (req, res) => {
   try {
-    const { customerName, phone, addressText, lat, lng, items } = req.body;
+    const { customerName, phone, addressText, lat, lng, items, couponCode } = req.body;
 
     if (!customerName || !phone || !addressText) {
       return res.status(400).json({ success: false, message: 'بيانات العميل ناقصة' });
@@ -277,7 +278,23 @@ exports.createCartOrders = async (req, res) => {
       .reduce((sum, line) => sum + lineTotal(line), 0);
     const discountPercent = monthlyDiscountPercentFor(medicinesSubtotal);
     const discountAmount = Math.round(medicinesSubtotal * discountPercent) / 100;
-    const total = Math.max(0, subtotal - discountAmount);
+
+    // كود الخصم بيتحسب على المبلغ بعد خصم العلاج الشهري، والقاعدة واحدة
+    // اللي بتتحقق في /api/coupons/validate — مفيش حساب تاني في الفرونت.
+    let coupon = null;
+    let couponDiscount = 0;
+    if (couponCode) {
+      const code = String(couponCode).trim().toUpperCase();
+      const found = await prisma.coupon.findUnique({ where: { code } });
+      const verdict = evaluateCoupon(found, Math.max(0, subtotal - discountAmount));
+      if (!verdict.valid) {
+        return res.status(400).json({ success: false, message: verdict.message });
+      }
+      coupon = found;
+      couponDiscount = verdict.discount;
+    }
+
+    const total = Math.max(0, subtotal - discountAmount - couponDiscount);
 
     const createOps = lines.map((line) =>
       prisma.order.create({
@@ -306,6 +323,30 @@ exports.createCartOrders = async (req, res) => {
 
     const results = await prisma.$transaction([...createOps, ...updateOps]);
     const created = results.slice(0, lines.length);
+
+    // تسجيل الكوبون على الأوردرات (جدول OrderCoupon — من غير أي عمود جديد على Order)
+    if (coupon && couponDiscount > 0) {
+      try {
+        const payable = Math.max(1, subtotal - discountAmount);
+        await prisma.$transaction([
+          ...created.map((order) => {
+            const line = lines.find((l) => l.product.id === order.productId);
+            const share = line ? lineTotal(line) / payable : 0;
+            return prisma.orderCoupon.create({
+              data: {
+                orderId: order.id,
+                couponId: coupon.id,
+                code: coupon.code,
+                discount: Math.round(couponDiscount * share * 100) / 100,
+              },
+            });
+          }),
+          prisma.coupon.update({ where: { id: coupon.id }, data: { usedCount: { increment: 1 } } }),
+        ]);
+      } catch (couponErr) {
+        console.error('coupon record failed:', couponErr.message);
+      }
+    }
 
     // Store the key with the totals the server actually charged, so a retry
     // can never re-price the order.
@@ -373,7 +414,7 @@ exports.createCartOrders = async (req, res) => {
 ${itemsText}
 
 💰 <b>الإجمالي قبل الخصم:</b> ${subtotal} ج.م
-🎁 <b>خصم العلاج الشهري (${discountPercent}%):</b> -${discountAmount} ج.م
+🎁 <b>خصم العلاج الشهري (${discountPercent}%):</b> -${discountAmount} ج.م${couponDiscount > 0 ? `\n🎟️ <b>كود خصم (${coupon.code}):</b> -${couponDiscount} ج.م` : ''}
 💵 <b>الإجمالي المطلوب:</b> ${total} ج.م
     `;
     try {
@@ -384,7 +425,7 @@ ${itemsText}
 
     res.status(201).json({
       success: true,
-      data: { orders: created, subtotal, medicinesSubtotal, discountPercent, discountAmount, total },
+      data: { orders: created, subtotal, medicinesSubtotal, discountPercent, discountAmount, couponCode: coupon ? coupon.code : null, couponDiscount, total },
     });
   } catch (error) {
     console.error('createCartOrders failed:', error);
