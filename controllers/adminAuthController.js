@@ -150,3 +150,70 @@ exports.refresh = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+/**
+ * DELETE /api/admin/auth/:id  (يتطلب توكن أدمن)
+ * حذف حساب أدمن. ممنوع الأدمن يحذف نفسه، وممنوع حذف آخر حساب أدمن
+ * عشان البوابة ما تتقفلش. كل عملية حذف بتتسجل في Analytics.
+ */
+exports.deleteAdmin = async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id) {
+      return res.status(400).json({ success: false, message: 'معرّف الأدمن مطلوب' });
+    }
+
+    if (req.admin && req.admin.id === id) {
+      return res.status(400).json({
+        success: false,
+        message: 'مش مسموح للأدمن يحذف حسابه هو',
+      });
+    }
+
+    const target = await prisma.admin.findUnique({ where: { id } });
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'الأدمن مش موجود' });
+    }
+
+    const total = await prisma.admin.count();
+    if (total <= 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'مينفعش تحذف آخر حساب أدمن — البوابة هتقفل',
+      });
+    }
+
+    await prisma.admin.delete({ where: { id } });
+
+    // سجل إداري: مين حذف مين وامتى
+    try {
+      await prisma.analytics.create({
+        data: {
+          event: 'admin',
+          actionType: 'admin_delete',
+          method: 'DELETE',
+          resourceType: 'admin',
+          resourceId: target.id,
+          userId: req.admin ? req.admin.id : null,
+          sessionId: req.admin ? req.admin.email : null,
+          properties: {
+            deletedAdminId: target.id,
+            deletedAdminEmail: target.email,
+            deletedByAdminId: req.admin ? req.admin.id : null,
+            deletedByAdminEmail: req.admin ? req.admin.email : null,
+            deletedAt: new Date().toISOString(),
+          },
+        },
+      });
+    } catch (auditErr) {
+      console.error('admin delete audit failed:', auditErr.message);
+    }
+
+    res.status(200).json({
+      success: true,
+      data: { deleted: { id: target.id, email: target.email } },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
