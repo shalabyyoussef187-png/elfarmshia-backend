@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const requireAdminAuth = require('../middleware/requireAdminAuth');
-const { login, me, register, refresh, deleteAdmin } = require('../controllers/adminAuthController');
+const { login, me, register, refresh } = require('../controllers/adminAuthController');
 
 /**
  * @swagger
@@ -119,8 +119,5 @@ router.post('/refresh', refresh);
  *         description: غير مصرّح
  */
 router.get('/me', requireAdminAuth, me);
-
-// حذف حساب أدمن — محمي بتوكن أدمن، وممنوع حذف النفس أو آخر حساب
-router.delete('/:id', requireAdminAuth, deleteAdmin);
 
 module.exports = router;
