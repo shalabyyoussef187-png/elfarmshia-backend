@@ -22,6 +22,10 @@ exports.createOrder = async (req, res) => {
     if (!product) {
       return res.status(404).json({ message: 'المنتج مش موجود' });
     }
+    // 🚫 منتج متوقف (isAvailable=false) مايتباعش حتى لو لسه في المخزون.
+    if (product.isAvailable === false) {
+      return res.status(400).json({ message: 'المنتج ده مش متوفر حالياً' });
+    }
     if (product.quantity < quantity) {
       return res.status(400).json({ message: 'الكمية المطلوبة غير متوفرة' });
     }
@@ -256,6 +260,13 @@ exports.createCartOrders = async (req, res) => {
       const product = products.find((p) => p.id === item.productId);
       if (!product) {
         return res.status(404).json({ success: false, message: 'المنتج مش موجود' });
+      }
+      // 🚫 منتج متوقف (isAvailable=false) مايتباعش حتى لو لسه في المخزون.
+      if (product.isAvailable === false) {
+        return res.status(400).json({
+          success: false,
+          message: `المنتج ده مش متوفر حالياً: ${product.name}`,
+        });
       }
       const quantity = Math.max(1, parseInt(item.quantity, 10) || 1);
       if (product.quantity < quantity) {
